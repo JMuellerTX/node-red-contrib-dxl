@@ -89,14 +89,18 @@
           })
         }
 
+        function escapeHtml (value) {
+          return $('<div/>').text(value).html()
+        }
+
         function provisionConfigOnConfirm () {
           getExistingProvisionFiles(function (provisionedFiles) {
             if (provisionedFiles && provisionedFiles.length) {
               let confirmText = "<p>The following files in the '"
-              confirmText += $('#node-provision-input-config-dir').val()
+              confirmText += escapeHtml($('#node-provision-input-config-dir').val())
               confirmText += "' directory would be overwritten by the provisioning operation:</p><ul>"
               provisionedFiles.forEach(function (provisionedFile) {
-                confirmText += '<li>' + provisionedFile + '</li>'
+                confirmText += '<li>' + escapeHtml(provisionedFile) + '</li>'
               })
               confirmText += '</ul><p>Are you sure you want to proceed with provisioning?</p>'
               confirmProvisionDialog = RED.notify(confirmText,
@@ -167,7 +171,7 @@
             const trayBody = tray.find('.editor-tray-body')
             const dialogForm = $('<form id="dialog-form" class="form-horizontal"></form>').appendTo(trayBody)
             $('<div class="form-row">' +
-              '<label for="node-provision-input-host"><i class="fa fa-globe"></i> Host</label>' +
+              '<label for="node-provision-input-hostname"><i class="fa fa-globe"></i> Host</label>' +
               '<input type="text" id="node-provision-input-hostname" placeholder="Hostname">' +
               '</div>').appendTo(dialogForm)
             $('<div class="form-row">' +
@@ -188,9 +192,10 @@
               '</div>').appendTo(dialogForm)
             $('<div class="form-row">' +
               '<label for="node-provision-input-config-dir"><i class="fa fa-file-text-o"></i> Config dir</label>' +
-              '<input type="text" id="node-provision-input-config-dir" placeholder="Config dir"' +
-              'value="' + configFile.replace(/[\\/]dxlclient.config/, '') + '">' +
+              '<input type="text" id="node-provision-input-config-dir" placeholder="Config dir">' +
               '</div>').appendTo(dialogForm)
+            $('#node-provision-input-config-dir').val(
+              configFile.replace(/[\\/]dxlclient\.config$/, ''))
             $('<div class="form-row">' +
               '<label for="node-provision-input-truststore"><i class="fa fa-certificate"></i> Truststore</label>' +
               '<input type="text" id="node-provision-input-truststore" placeholder="Optional CA bundle path">' +

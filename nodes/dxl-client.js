@@ -115,6 +115,13 @@ module.exports = function (RED) {
      */
     this._connecting = false
     /**
+     * Whether or not lifecycle event listeners have been attached to the
+     * underlying DXL client.
+     * @type {boolean}
+     * @private
+     */
+    this._listenersRegistered = false
+    /**
      * Whether or not this node is in the process of being closed.
      * @type {boolean}
      * @private
@@ -141,50 +148,53 @@ module.exports = function (RED) {
     this._connect = function () {
       if (!node.connected && !node._connecting) {
         node._connecting = true
-        node.dxlClient.connect()
-        node.dxlClient.setMaxListeners(0)
-        // Register successful connect or reconnect handler
-        node.dxlClient.on('connect', function () {
-          node._connecting = false
-          node.connected = true
-          for (const id in node._users) {
-            if (Object.prototype.hasOwnProperty.call(node._users, id)) {
-              node._users[id].status({
-                fill: 'green',
-                shape: 'dot',
-                text: 'node-red:common.status.connected'
-              })
-            }
-          }
-        })
-        node.dxlClient.on('reconnect', function () {
-          for (const id in node._users) {
-            if (Object.prototype.hasOwnProperty.call(node._users, id)) {
-              node._users[id].status({
-                fill: 'yellow',
-                shape: 'ring',
-                text: 'node-red:common.status.connecting'
-              })
-            }
-          }
-        })
-        // Register disconnect handlers
-        node.dxlClient.on('close', function () {
-          if (node.connected) {
-            node.connected = false
+        if (!node._listenersRegistered) {
+          node._listenersRegistered = true
+          node.dxlClient.setMaxListeners(0)
+          // Register successful connect or reconnect handler
+          node.dxlClient.on('connect', function () {
+            node._connecting = false
+            node.connected = true
             for (const id in node._users) {
               if (Object.prototype.hasOwnProperty.call(node._users, id)) {
                 node._users[id].status({
-                  fill: 'red',
-                  shape: 'ring',
-                  text: 'node-red:common.status.disconnected'
+                  fill: 'green',
+                  shape: 'dot',
+                  text: 'node-red:common.status.connected'
                 })
               }
             }
-          } else if (node._connecting) {
-            node.log('Connect failed')
-          }
-        })
+          })
+          node.dxlClient.on('reconnect', function () {
+            for (const id in node._users) {
+              if (Object.prototype.hasOwnProperty.call(node._users, id)) {
+                node._users[id].status({
+                  fill: 'yellow',
+                  shape: 'ring',
+                  text: 'node-red:common.status.connecting'
+                })
+              }
+            }
+          })
+          // Register disconnect handlers
+          node.dxlClient.on('close', function () {
+            if (node.connected) {
+              node.connected = false
+              for (const id in node._users) {
+                if (Object.prototype.hasOwnProperty.call(node._users, id)) {
+                  node._users[id].status({
+                    fill: 'red',
+                    shape: 'ring',
+                    text: 'node-red:common.status.disconnected'
+                  })
+                }
+              }
+            } else if (node._connecting) {
+              node.log('Connect failed')
+            }
+          })
+        }
+        node.dxlClient.connect()
       }
     }
 
@@ -218,6 +228,7 @@ module.exports = function (RED) {
         return done()
       }
       if (Object.keys(node._users).length === 0) {
+        node._connecting = false
         if (node.dxlClient && node.dxlClient.connected) {
           return node.dxlClient.disconnect(done)
         } else {
@@ -361,9 +372,11 @@ module.exports = function (RED) {
   RED.httpAdmin.post('/dxl-client/provision-config',
     RED.auth.needsPermission('dxl-client.write'), function (request, response) {
       const body = request.body
-      if (typeof body === 'object') {
+      if (body && typeof body === 'object') {
         if (typeof body.commonOrCsrFileName !== 'string' ||
-          !body.commonOrCsrFileName ||
+          !body.commonOrCsrFileName.trim() ||
+          body.commonOrCsrFileName.indexOf('\0') !== -1 ||
+          body.commonOrCsrFileName.indexOf(':') !== -1 ||
           body.commonOrCsrFileName.indexOf('/') !== -1 ||
           body.commonOrCsrFileName.indexOf('\\') !== -1 ||
           body.commonOrCsrFileName.indexOf('..') !== -1) {
@@ -408,6 +421,11 @@ module.exports = function (RED) {
     function (request, response) {
       const existingFiles = []
       const configDir = request.query.configDir
+      if (typeof configDir !== 'string' || !configDir ||
+        configDir.indexOf('\0') !== -1) {
+        response.status(400).send('Invalid configDir')
+        return
+      }
       if (fs.existsSync(configDir)) {
         const filesToCheck = [
           'ca-bundle.crt', 'client.crt', 'client.csr',

@@ -86,22 +86,27 @@ module.exports = function (RED) {
           const callbacksByTopic = {}
           this._rules.forEach(function (rule, counter) {
             callbacksByTopic[rule.topic] = function (request) {
+              const dxlRequest = Object.assign(
+                Object.create(Object.getPrototypeOf(request)),
+                request
+              )
               const msg = {
-                topic: request.destinationTopic,
-                dxlRequest: request,
-                dxlMessage: request
+                topic: dxlRequest.destinationTopic,
+                dxlRequest,
+                dxlMessage: dxlRequest
               }
               let canConvert = true
               const outputMessages = []
               for (let j = 0; j < node._rules.length; j += 1) {
                 if (j === counter) {
                   try {
-                    request.payload = MessageUtils.decodePayload(request,
+                    dxlRequest.payload = MessageUtils.decodePayload(dxlRequest,
                       node._rules[j].payloadType)
-                    msg.payload = request.payload
+                    msg.payload = dxlRequest.payload
                     outputMessages.push(msg)
                   } catch (e) {
                     canConvert = false
+                    msg.payload = request.payload
                     node.error('Error converting request to ' +
                       node._rules[j].payloadType +
                       '. Error: ' + e.message +

@@ -47,6 +47,7 @@ module.exports = function (RED) {
           }
           let response
           if (Object.prototype.hasOwnProperty.call(msg, 'error') &&
+              msg.error && typeof msg.error === 'object' &&
               Object.prototype.hasOwnProperty.call(msg.error, 'message')) {
             const errorMessage = msg.error.message
             let errorCode = 0

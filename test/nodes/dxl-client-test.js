@@ -153,6 +153,53 @@ describe('dxl-client node', function () {
         }, done)
       }
     )
+
+    it('should return 400 for drive-relative or whitespace commonOrCsrFileName',
+      function (done) {
+        const provisionConfigStub = sinon.stub(DxlConfig, 'provisionConfig')
+        testHelpers.loadNodeRed(function (RED) {
+          RED.httpAdmin.use(bodyParser.json())
+          testNode(RED)
+        }, [], function () {
+          nodeRedTestHelper.request()
+            .post('/dxl-client/provision-config')
+            .send({
+              configDir: '/the/confdir',
+              commonOrCsrFileName: 'C:evil',
+              hostInfo: {
+                hostname: 'myhost',
+                user: 'myuser',
+                password: 'mypass'
+              }
+            })
+            .expect(400, 'Invalid commonOrCsrFileName')
+            .end(function (error) {
+              if (error) {
+                provisionConfigStub.restore()
+                done(error)
+                return
+              }
+              nodeRedTestHelper.request()
+                .post('/dxl-client/provision-config')
+                .send({
+                  configDir: '/the/confdir',
+                  commonOrCsrFileName: '   ',
+                  hostInfo: {
+                    hostname: 'myhost',
+                    user: 'myuser',
+                    password: 'mypass'
+                  }
+                })
+                .expect(400, 'Invalid commonOrCsrFileName')
+                .end(function (err2) {
+                  provisionConfigStub.called.should.be.false()
+                  provisionConfigStub.restore()
+                  done(err2)
+                })
+            })
+        }, done)
+      }
+    )
   })
 
   context('provisioned files HTTP request', function () {
@@ -186,6 +233,26 @@ describe('dxl-client node', function () {
             .end(function (error) {
               fsExistsStub.restore()
               done(error)
+            })
+        }, done)
+      }
+    )
+
+    it('should return 400 when configDir is missing or repeated',
+      function (done) {
+        testHelpers.loadNodeRed(testNode, [], function () {
+          nodeRedTestHelper.request()
+            .get('/dxl-client/provisioned-files')
+            .expect(400, 'Invalid configDir')
+            .end(function (error) {
+              if (error) {
+                done(error)
+                return
+              }
+              nodeRedTestHelper.request()
+                .get('/dxl-client/provisioned-files?configDir=a&configDir=b')
+                .expect(400, 'Invalid configDir')
+                .end(done)
             })
         }, done)
       }
